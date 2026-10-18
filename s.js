@@ -8,7 +8,11 @@
    2. The tick logs the set even with the reps box blank; the box stays marked while you rest, and the reps go in when
       you have your breath. A set still blank when the workout is finished is saved with the reps the app expected
       (last time's reps, or the bottom of the range) and flagged `a` (assumed), and the target rules then ask you to
-      beat last time instead of adding weight off a number nobody typed. */
+      beat last time instead of adding weight off a number nobody typed.
+   3. (Gabe, Oct 18, v30) One tone when the rest is up, whatever the rest (20 s between mini-sets, 2 minutes on a heavy
+      lift): the cue for the next set. The stopwatch keeps running. The tone uses the base app's sound setting
+      (S.meta.sound, on by default), which k.js had hidden with the old rest timer; a "Rest tone" switch brings it back
+      in Settings. On an iPhone the tone follows the silent switch and there is no vibration. */
 (() => {
   if (typeof STANDALONE === 'undefined' || !STANDALONE) return;
   const css = document.createElement('style');
@@ -17,15 +21,34 @@
   document.head.appendChild(css);
   let toldOnce = null; // one hint per workout
   let restDue = 0; // when the current rest is up, ms since epoch; 0 = no set logged yet
+  let toned = false; // the tone for the current rest has played
 
   // The stopwatch starts over from zero whenever a set is logged.
   function restart(sec) {
     if (ACT.swRestart) ACT.swRestart();
-    restDue = sec > 0 ? Date.now() + sec * 1000 : 0;
+    restDue = sec > 0 ? Date.now() + sec * 1000 : 0; toned = false;
     late();
   }
-  function late() { const el = document.getElementById('sw'); if (!el) return; el.classList.toggle('late', !!restDue && Date.now() > restDue); }
+  function late() {
+    const el = document.getElementById('sw'), isLate = !!restDue && !!S.active && Date.now() > restDue;
+    if (el) el.classList.toggle('late', isLate);
+    if (isLate && !toned) { toned = true; tone(); }
+  }
   setInterval(late, 1000);
+  // One tone, about half a second, and a short buzz where the phone has one. AC is the base app's audio context (e.js),
+  // primed by the tick itself, since browsers only let a tap start audio.
+  function tone() {
+    if (window.FP_ON_TONE) window.FP_ON_TONE(); // the tests listen here
+    if (!S.meta.sound) return;
+    try { if (navigator.vibrate) navigator.vibrate(220); } catch (e) { /* ignore */ }
+    try {
+      if (typeof AC === 'undefined' || !AC) return;
+      const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'sine'; o.frequency.value = 880; o.connect(g); g.connect(AC.destination);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      o.start(t); o.stop(t + 0.55);
+    } catch (e) { /* no audio here */ }
+  }
 
   const tick = ACT.toggleSet;
   ACT.toggleSet = t => {
@@ -34,7 +57,7 @@
     if (s.done) return tick(t); // undo
     if (s.r > 0) { tick(t); if (s.done) restart(restOf(e)); return; } // a normal tick with the reps typed
     if (s.w == null) s.w = 0;
-    resumeClock(a);
+    resumeClock(a); primeAudio();
     s.done = true; s.t = Date.now(); s.r = null;
     if (trimLeadIn(a)) toast('Clock restarted from your first set.');
     saveActive(true); render();
@@ -64,7 +87,7 @@
       });
     });
     const id = a.id;
-    realFinish();
+    realFinish(); restDue = 0;
     if (!flagged.length || S.active) return; // nothing assumed, or the finish was refused
     const sess = S.sessions.find(x => x.id === id); if (!sess) return;
     // The saved session keeps only done sets, in order; map each flagged set to its place among them.
@@ -74,6 +97,20 @@
     saveSession(sess);
     toast(flagged.length + (flagged.length === 1 ? ' set was saved with assumed reps.' : ' sets were saved with assumed reps.'));
   };
+
+  // Settings: the rest tone switch (the base app's sound setting, which k.js hides with the old rest timer).
+  function toneSetting() {
+    if (tab !== 'settings' || !S.meta.program || document.getElementById('restTone')) return;
+    const all = Array.from(app.querySelectorAll('.setting')), at = all.find(x => /Session style/.test(x.textContent)) || all[all.length - 1]; if (!at) return;
+    const el = document.createElement('div'); el.className = 'setting';
+    el.innerHTML = '<span class="s-l">Rest tone</span><p>One tone when the rest between sets is up, whether that is 20 seconds between mini-sets or 2 minutes on a heavy lift. The stopwatch keeps running. On an iPhone the tone follows the silent switch.</p>' +
+      '<div class="tickrow" style="margin-top:6px"><label><input type="checkbox" id="restTone"' + (S.meta.sound ? ' checked' : '') + '> Tone when the rest is up</label></div>';
+    at.after(el);
+  }
+  document.addEventListener('change', e => { if (e.target && e.target.id === 'restTone') { S.meta.sound = e.target.checked; saveMeta(); if (e.target.checked) { primeAudio(); setTimeout(tone, 150); } } });
+  new MutationObserver(toneSetting).observe($('#app'), { childList: true });
+  toneSetting();
+  window.FP_REST = { due: () => restDue, set: ms => { restDue = ms; toned = false; } }; // for the tests
 
   // Targets: a session with assumed reps never earns a weight step on its own.
   const prev = aim;

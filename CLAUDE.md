@@ -6,19 +6,19 @@ FitPitt is a phone workout log (a home-screen web app) at https://gpitt-del.gith
 - `index.html` loads plain scripts in this order: a b c d **n r** e f g h i j k l m **o p q s t**. a–e are the base app. The rest are add-ons that run only on this site (`STANDALONE`) and wrap or add to what the base defines (`ACT` handlers, `viewChooser`, `scanSheet`, `aim`, and so on). New features go in a new add-on file, not in edits to existing files.
 - **`n.js` and `r.js` must load before `e.js`**, because `e.js` loads the log at its end and drops a program key it does not know (`r.js` registers the ready-made plans written in the coach's format). Every other add-on loads after `e.js`, so the first screen has already been drawn once when they arrive.
 - Each person's log lives on their own phone (localStorage key `traininglog.v1`); a signed-in phone also syncs it to the person's account (p.js, server/).
-- `sw.js` gives offline use. Bump `CACHE` on every release (`fitpitt-v29` now) **and the version in the `#brand` bar in index.html** (a check in tools/test_personal_plans.py keeps them equal); keep `SHELL` listing every app file. `tools/` is not part of the app and is not cached.
+- `sw.js` gives offline use. Bump `CACHE` on every release (`fitpitt-v30` now) **and the version in the `#brand` bar in index.html** (a check in tools/test_personal_plans.py keeps them equal); keep `SHELL` listing every app file. `tools/` is not part of the app and is not cached.
 - Photo reader for InBody sheets: `m.js` plus the `ocr7/` folder (Tesseract.js 7.0.0, unmodified). Never change `ocr7/` in place; a newer reader goes in a new folder.
 - Personal plans: `n.js` is the model (checking, codes, turning a plan into the program key `"mine"`); `o.js` has the screens (intake, paste a code, preview, Settings card, backups that carry the plan). The intake is five blocks for adults and five sport-focused blocks for kids (`ADULT` and `KID` in o.js); p.js picks the set by the account's role and supplies the name. The plan format is checked the same way by `tools/plancode.py`; if the format changes, change both.
 
 ## Testing and releasing
-- `python3 tools/test_personal_plans.py [screenshot folder]` runs 157 end-to-end checks in simulated phones (Playwright, headless Chromium). It runs with the API address index.html ships, so a signed-out phone saves intake answers instead of texting them; `tools/test_accounts.py` covers the signed-in paths against a local Worker and a stand-in Claude.
+- `python3 tools/test_personal_plans.py [screenshot folder]` runs 164 end-to-end checks in simulated phones (Playwright, headless Chromium). It runs with the API address index.html ships, so a signed-out phone saves intake answers instead of texting them; `tools/test_accounts.py` covers the signed-in paths against a local Worker and a stand-in Claude.
 - `python3 tools/test_update.py <previous release ref>` installs that release in a simulated phone, switches to this tree, and checks one reload brings the update, keeps the log, and works offline.
 - A push to `gh-pages` is a release; Pages rebuilds in about 30 seconds. After pushing, compare the pushed files with the tested ones and check the Pages run finished.
 - Push work in progress to a branch early. A whole build of personal plans was once lost because it lived only in a session that ended.
 
 ## Where things stand (Oct 18 2026)
 - Personal plans, accounts, sync, the coach, the week outside the gym and the ready-made plans are built and tested
-  (tools/test_personal_plans.py 157 checks, tools/test_accounts.py 63, server/test/run.mjs 70, tools/test_update.py 9 or 10). On Windows the Python is
+  (tools/test_personal_plans.py 164 checks, tools/test_accounts.py 63, server/test/run.mjs 70, tools/test_update.py 9 or 10). On Windows the Python is
   `python` (`python3` is the Store stub); the server suite needs `npm install` in server/ first.
 - The Worker is deployed at https://fitpitt-api.fitpitt-api.workers.dev (Gabe's personal Cloudflare account, free plan,
   D1 database `fitpitt`), and index.html's `fitpitt-api` meta tag points at it. The release to `gh-pages` is the merge
@@ -108,5 +108,11 @@ FitPitt is a phone workout log (a home-screen web app) at https://gpitt-del.gith
   reopens the sheet with the clock carried over; Open the last plan does the same while a build runs. Settings → Your
   account has **Getting started** (eight steps for a friend, `fpStart`) and the Spotify card has **How to set this up**
   (f.js `spHow`, with a copy button for the redirect URI); the invite text points at Getting started.
+- **Rest tone (s.js, v30, Gabe, Oct 18):** one tone (880 Hz, half a second, plus a short buzz where the phone has one)
+  the moment the rest after a tick is up, whatever the rest; the stopwatch keeps running and turns red as before. It uses
+  the base app's `meta.sound` (on by default; k.js hides the old Sound setting, so s.js adds a "Rest tone" switch after
+  Session style). The audio context is e.js `AC`, primed by the tick. On an iPhone the tone follows the silent switch.
+  Tests hook `window.FP_ON_TONE` and move the due time with `window.FP_REST.set`. Playwright gotcha: `page.evaluate` of
+  a string that ends in a function expression calls that function; end such strings with `; 0`.
 - **Kids:** a `kid` role with `parent_id`. Kids get the sport intake and the youth rules; their competitions (jump and
   throw tests, consistency) are not built yet.

@@ -539,8 +539,23 @@ async def main():
         ok('the tick logs a set with the reps blank, restarts the stopwatch from zero and marks the reps box', tick['done'] and tick['want'] and tick['swOn'] and tick['swFresh'], tick)
         await page.fill('#app .set[data-ei="0"][data-si="0"] input[data-f="r"]', '9')
         ok('typing the reps afterwards clears the mark and is kept', await page.evaluate("""() => { const r = document.querySelector('#app .set[data-ei="0"][data-si="0"] input[data-f="r"]'); return !r.classList.contains('want') && JSON.parse(localStorage.getItem('traininglog.v1')).active.ex[0].sets[0].r === 9; }"""))
+        # v30: one tone when the rest is up, then quiet until the next set is logged
+        await page.evaluate("window.__tones = 0; window.FP_ON_TONE = () => { window.__tones++; }; 0")  # ends in 0: Playwright calls a function it is handed
+        ok('the tick set a rest to wait for and no tone has played yet', await page.evaluate("window.FP_REST.due() > Date.now() && window.__tones === 0"))
+        await page.evaluate("window.FP_REST.set(Date.now() - 10)"); await page.wait_for_timeout(1400)
+        ok('when the rest is up the stopwatch turns red and one tone plays', await page.evaluate("document.getElementById('sw').classList.contains('late') && window.__tones === 1"), await page.evaluate("window.__tones"))
+        await page.wait_for_timeout(1400)
+        ok('it does not play again while the stopwatch keeps running', await page.evaluate("window.__tones === 1"))
         await page.click('#app .set[data-ei="0"][data-si="1"] [data-act="toggleSet"]')  # second set, left blank
+        ok('the next tick starts a new rest, red off, ready to tone again', await page.evaluate("window.FP_REST.due() > Date.now() && !document.getElementById('sw').classList.contains('late')"))
         await page.click('[data-act="finish"]'); await page.wait_for_selector('#app .hero h1')
+        await page.click('#tabs [data-tab="settings"]')
+        ok('Settings has the Rest tone switch, on by default, after Session style', await page.evaluate("(() => { const c = document.getElementById('restTone'); if (!c || !c.checked) return false; const prev = c.closest('.setting').previousElementSibling; return /Session style/.test(prev.textContent); })()"))
+        await page.uncheck('#restTone'); await page.wait_for_timeout(200)
+        ok('switching it off is saved', await page.evaluate("JSON.parse(localStorage.getItem('traininglog.v1')).meta.sound === false"))
+        await page.check('#restTone'); await page.wait_for_timeout(300)
+        ok('switching it on plays the tone once as a sample', await page.evaluate("JSON.parse(localStorage.getItem('traininglog.v1')).meta.sound === true && window.__tones === 2"), await page.evaluate("window.__tones"))
+        await page.click('#tabs [data-tab="today"]')
         last = await page.evaluate("JSON.parse(localStorage.getItem('traininglog.v1')).sessions.slice(-1)[0].ex[0].sets")
         ok('a set still blank at finish is saved with the bottom of the range (no placeholder after a weight jump) and flagged assumed', len(last) == 2 and last[0]['r'] == 9 and not last[0].get('a') and last[1]['r'] == 6 and last[1].get('a') is True, last)
         # A session whose sets all hit the top of the range, but one of them assumed: no weight step.
