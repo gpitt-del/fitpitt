@@ -77,7 +77,7 @@ async def main():
         ok('log untouched by the update', await page.evaluate("localStorage.getItem('traininglog.v1')") == before)
         ok('his plan still opens', (await page.inner_text('#app .hero h1')) in ('Chest + arms', 'Back + shoulders', 'Legs + abs'))
         await page.click('#tabs [data-tab="settings"]')
-        ok('the new Settings card is there', 'Your own plan' in await page.inner_text('#fp-set'))
+        ok('the new Settings card is there', 'Get a plan built for you' in await page.inner_text('#fp-set'))
 
         # ---- offline ----
         await ctx.set_offline(True)

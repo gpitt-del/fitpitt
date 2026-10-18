@@ -169,9 +169,11 @@
     setPending({ id: r.job.id, kind, at: Date.now() });
     jobSheet(r.job.id, kind);
   }
-  function jobSheet(id, kind) {
-    jobT0 = Date.now();
-    openSheet('<h2>' + KIND_WORDS[kind][0] + '</h2><p class="fp-lede">' + (kind === 'plan' ? 'This takes a few minutes. You can lock your phone or leave the app; it keeps building, and it will be here when you come back.' : 'This takes up to a minute or two. You can lock your phone; the answer waits here.') + '</p>' +
+  // Gabe, Oct 18: say how long a build takes, so nobody thinks it is stuck at 3:41. t0 is the start of a job reopened from the Today banner.
+  const PLAN_WAIT = 'The coach reads your answers and your log and thinks the whole plan through before writing it. That takes <b>3 to 8 minutes</b>. Lock your phone or leave the app; it keeps building on the server, and the plan will be here when you come back.';
+  function jobSheet(id, kind, t0) {
+    jobT0 = t0 || Date.now();
+    openSheet('<h2>' + KIND_WORDS[kind][0] + '</h2><p class="fp-lede">' + (kind === 'plan' ? PLAN_WAIT : 'This takes up to a minute or two. You can lock your phone; the answer waits here.') + '</p>' +
       '<p class="fp-wait" id="fp-wait"><span class="fp-spin" aria-hidden="true"></span> <span id="fp-clock">0:00</span></p><div class="frm" style="margin-top:16px"><button class="btn link" data-act="closeSheet">Close and come back later</button></div>');
     clearInterval(jobClock); jobClock = setInterval(() => { const c = $('#fp-clock'); if (!c) { clearInterval(jobClock); return; } c.textContent = fmtClock((Date.now() - jobT0) / 1000); }, 1000);
     pollJob(id, kind);
@@ -183,7 +185,7 @@
     const again = ms => { const p = pending(); if (p && p.id === id) jobTimer = setTimeout(() => pollJob(id, kind), ms); };
     call('GET', '/coach/jobs/' + id).then(r => {
       const j = r.job;
-      if (j.status === 'done' || j.status === 'failed') { setPending(null); if (j.status === 'done') showResult(j); else { closeSheet(); openSheet('<h2>The coach could not finish</h2><p>' + esc(j.error || 'Something went wrong.') + '</p><div class="frm" style="margin-top:16px"><button class="btn quiet wide" data-act="closeSheet">Close</button></div>'); } return; }
+      if (j.status === 'done' || j.status === 'failed') { setPending(null); jobBanner(); if (j.status === 'done') showResult(j); else { closeSheet(); openSheet('<h2>The coach could not finish</h2><p>' + esc(j.error || 'Something went wrong.') + '</p><div class="frm" style="margin-top:16px"><button class="btn quiet wide" data-act="closeSheet">Close</button></div>'); } return; }
       again($('#fp-wait') ? 3000 : 6000);
     }).catch(() => again(10000));
   }
@@ -205,6 +207,7 @@
   const busy = e => { if (e && (e.status === 402 || e.status === 409)) { openSheet('<h2>' + (e.status === 402 ? 'Budget used up' : 'The coach is busy') + '</h2><p>' + esc(e.message) + '</p><div class="frm" style="margin-top:16px"><button class="btn quiet wide" data-act="closeSheet">Close</button></div>'); return; } toast(e && e.message ? e.message : 'Could not reach the coach.'); };
   // The newest plan the coach built, for a preview that was closed or a build that finished mid-workout.
   ACT.fpLastPlan = async () => {
+    const p = pending(); if (p && p.kind === 'plan') { ACT.fpJobOpen(); return; }
     try {
       const r = await call('GET', '/coach/jobs?limit=20'), j = (r.jobs || []).find(x => x.kind === 'plan' && x.status === 'done' && x.output && x.output.plan);
       if (!j) { toast('The coach has not built a plan for you yet.'); return; }
@@ -296,6 +299,33 @@
   ACT.fpSignOut = () => { confirmSheet('Sign out on this phone?', 'Your log stays on this phone and in your account. Sign in again with an invite code.', 'fpSignOutNow', 'Sign out'); };
   ACT.fpSignOutNow = () => { signOut(true); closeSheet(); toast('Signed out.'); };
 
+  // A build that is still running after its sheet was closed: a line on Today that reopens the sheet (Gabe, Oct 18:
+  // he answered Settings questions during a build, lost the sheet, and had no way to tell whether it was done).
+  function jobBanner() {
+    const p = pending(), old = app.querySelector('.fp-job');
+    if (!p || !signedIn() || tab !== 'today' || S.active) { if (old) old.remove(); return; }
+    if (old) return;
+    const b = document.createElement('button'); b.className = 'notice fp-job'; b.dataset.act = 'fpJobOpen';
+    b.innerHTML = '<b>' + KIND_WORDS[p.kind][0] + '</b> <span class="fp-job-clock">' + fmtClock((Date.now() - p.at) / 1000) + '</span><br><span class="small muted">Still running. Tap to watch; it opens by itself when it is done.</span>';
+    const at = app.querySelector('.hero'); if (at) at.after(b); else app.prepend(b);
+  }
+  setInterval(() => { const c = app.querySelector('.fp-job-clock'), p = pending(); if (c && p) c.textContent = fmtClock((Date.now() - p.at) / 1000); else if (c) jobBanner(); }, 1000);
+  ACT.fpJobOpen = () => { const p = pending(); if (!p) { jobBanner(); return; } jobSheet(p.id, p.kind, p.at); };
+  // Getting started (Gabe, Oct 18): the walk-through a friend needs after the invite link, in one place.
+  ACT.fpStart = () => {
+    const steps = [
+      ['Put it on your Home Screen.', 'iPhone: in Safari tap Share, then Add to Home Screen. Android: the browser menu, then Add to Home screen. Open FitPitt from there; it works offline and fills the screen.'],
+      ['Sign in with your invite code.', 'Settings, then I have an invite code. The code is 8 characters and works on up to 3 phones. Your log then saves to your account as well as the phone.'],
+      ['Get your plan.', 'Settings, then Get a plan built for you: a few questions about your days, your gym and the exercises you already do, then Build my plan. The coach takes 3 to 8 minutes; lock the phone if you like. Or start on a ready-made plan today and ask the coach later.'],
+      ['Record a baseline.', 'Body tab: a scan (InBody or similar) or at least your weight and body fat. The plan re-measures every deload week, and Settings, Outside the gym, turns the scan into calorie and protein targets.'],
+      ['Set your week.', 'Settings, Outside the gym: build, keep or cut; steps, sleep, zone 2 minutes and the 4×4. Today shows a row for each, with a tick when you hit it.'],
+      ['Train.', 'Today: Start the day. Each exercise shows the target weight and reps and one form cue. Tap the tick when the set is done (the stopwatch restarts), then type the reps when you have your breath. Finish the workout and the next one is set up for you.'],
+      ['Every week.', 'Progress, then Review my week with the coach: what to change, in a minute or two. Ask the coach is on Today for anything else: food, sleep, a sore shoulder.'],
+      ['Music, optional.', 'Settings, Spotify buttons: previous, play/pause and next on the workout screen. It needs Spotify Premium and a free Spotify developer app of your own; the card has the steps.'],
+    ];
+    openSheet('<h2>Getting started</h2><p class="fp-lede">Eight things, in order. Most take a minute.</p><ol class="fp-steps">' + steps.map(x => '<li><b>' + x[0] + '</b> ' + x[1] + '</li>').join('') + '</ol>' +
+      '<div class="frm" style="margin-top:16px"><button class="btn quiet wide" data-act="closeSheet">Close</button></div>');
+  };
   function changeButton() {
     if (!signedIn() || S.meta.program !== 'mine') return;
     const b = app.querySelector('#fp-set [data-act="fpIntake"]'); if (!b || app.querySelector('[data-act="fpChange"]')) return;
@@ -308,8 +338,8 @@
     const el = document.createElement('div'); el.className = 'setting'; el.id = 'fp-acct';
     el.innerHTML = signedIn()
       ? '<span class="s-l">Your account</span><p>Signed in as <b>' + esc(acct.person.name) + '</b>' + (isAdmin() ? ' (admin)' : '') + '. Your log saves to your account, so another phone you sign in on shows the same log. <span id="fp-sync">' + esc(STATUS[Cloud.status]) + '</span></p>' +
-        '<div class="stack" style="margin-top:10px">' + (isAdmin() ? '<button class="btn quiet wide" data-act="adOpen">FitPitt admin: people, invites, costs</button>' : '') + '<button class="btn quiet wide" data-act="fpLastPlan">Open the last plan the coach built</button><button class="btn quiet wide" data-act="fpSignOut">Sign out on this phone</button></div>'
-      : '<span class="s-l">Your account</span><p>With an invite code, the coach builds your plan, reviews your weeks and answers questions, and your log is saved to your account.</p><div class="stack" style="margin-top:10px"><button class="btn quiet wide" data-act="fpJoin">I have an invite code</button></div>';
+        '<div class="stack" style="margin-top:10px">' + (isAdmin() ? '<button class="btn quiet wide" data-act="adOpen">FitPitt admin: people, invites, costs</button>' : '') + '<button class="btn quiet wide" data-act="fpStart">Getting started: how FitPitt works</button><button class="btn quiet wide" data-act="fpLastPlan">Open the last plan the coach built</button><button class="btn quiet wide" data-act="fpSignOut">Sign out on this phone</button></div>'
+      : '<span class="s-l">Your account</span><p>With an invite code, the coach builds your plan, reviews your weeks and answers questions, and your log is saved to your account.</p><div class="stack" style="margin-top:10px"><button class="btn quiet wide" data-act="fpJoin">I have an invite code</button><button class="btn quiet wide" data-act="fpStart">Getting started: how FitPitt works</button></div>';
     anchor.after(el);
     // The base app's "Your data" text assumed a different kind of account.
     if (signedIn()) app.querySelectorAll('.setting p').forEach(p => { if (/Claude login|saved on this device only/.test(p.textContent)) p.textContent = 'Saved to your FitPitt account and on this phone. A backup file is still a good idea now and then.'; });
@@ -423,7 +453,7 @@
     box.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
   ACT.adShare = t => {
-    const text = 'Your FitPitt invite, ' + t.dataset.name + ': ' + t.dataset.code + '\nOpen ' + t.dataset.link + ' (on an iPhone, add FitPitt to your Home Screen first, then type the code under "I have an invite code").';
+    const text = 'Your FitPitt invite, ' + t.dataset.name + ': ' + t.dataset.code + '\nOpen ' + t.dataset.link + ' (on an iPhone, add FitPitt to your Home Screen first, then type the code under "I have an invite code"). Settings, then Getting started, walks you through the rest.';
     if (navigator.share) { navigator.share({ title: 'FitPitt invite', text }).catch(() => { /* closed */ }); return; }
     if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(() => toast('Copied. Paste it into a text.')); return; }
     textSheet('Invite', text);
@@ -458,7 +488,9 @@
 
   /* ---------- look ---------- */
   const css = document.createElement('style');
-  css.textContent = '.fp-wait{display:flex;align-items:center;gap:10px;margin-top:16px;font:700 28px/1 var(--fc);font-variant-numeric:tabular-nums}.fp-spin{width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--day);border-radius:50%;animation:fpspin 1s linear infinite}@keyframes fpspin{to{transform:rotate(360deg)}}' +
+  css.textContent = '.fp-steps{padding-left:22px;margin:14px 0 0}.fp-steps li{margin-bottom:12px;font-size:15px;line-height:1.45}.fp-steps li b{font:700 18px/1.2 var(--fc)}' +
+    '.fp-job{display:block;width:100%;text-align:left;font:inherit;color:var(--ink);line-height:1.4}.fp-job b{font:700 18px/1.2 var(--fc)}.fp-job .fp-job-clock{font:700 18px/1.2 var(--fc);font-variant-numeric:tabular-nums;color:var(--muted)}' +
+    '.fp-wait{display:flex;align-items:center;gap:10px;margin-top:16px;font:700 28px/1 var(--fc);font-variant-numeric:tabular-nums}.fp-spin{width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--day);border-radius:50%;animation:fpspin 1s linear infinite}@keyframes fpspin{to{transform:rotate(360deg)}}' +
     '.fp-answer{margin-top:12px;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-radius:10px;font-size:16px;line-height:1.5}.fp-answer p+p{margin-top:8px}.fp-answer.small{font-size:14px}' +
     '.fp-task{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.fp-task-name{font-weight:700}' +
     '.fp-flag{color:var(--alert);font-weight:600;font-size:14px}.fp-code-big{font:700 26px/1.2 var(--fc);letter-spacing:.08em}.fp-code-in{font:600 24px/1.2 var(--fc);letter-spacing:.1em;text-align:center}';
@@ -478,10 +510,10 @@
   }
   ACT.fpJoinHere = t => { join(t.dataset.code).catch(e => toast(e.message)); };
   window.addEventListener('hashchange', fromLink);
-  new MutationObserver(() => { accountCard(); buttons(); }).observe(app, { childList: true });
+  new MutationObserver(() => { accountCard(); buttons(); jobBanner(); }).observe(app, { childList: true });
   new MutationObserver(fixSheet).observe($('#sheet .sheet-body'), { childList: true });
   if (!S.meta.program) render(); // the first screen gains the invite button
-  accountCard(); buttons(); fixSheet();
+  accountCard(); buttons(); jobBanner(); fixSheet();
   fromLink();
   if (signedIn()) { Cloud.init().then(checkJob); }
 })();

@@ -3,22 +3,22 @@
 FitPitt is a phone workout log (a home-screen web app) at https://gpitt-del.github.io/fitpitt/, served by GitHub Pages from this repo's `gh-pages` branch. There is no build step. This repo is public, so nothing secret goes in it: no API keys, no personal data.
 
 ## How the app is put together
-- `index.html` loads plain scripts in this order: a b c d **n** e f g h i j k l m **o p q s t**. a–e are the base app. The rest are add-ons that run only on this site (`STANDALONE`) and wrap or add to what the base defines (`ACT` handlers, `viewChooser`, `scanSheet`, `aim`, and so on). New features go in a new add-on file, not in edits to existing files.
-- **`n.js` must load before `e.js`**, because `e.js` loads the log at its end and drops a plan key it does not know. Every other add-on loads after `e.js`, so the first screen has already been drawn once when they arrive.
+- `index.html` loads plain scripts in this order: a b c d **n r** e f g h i j k l m **o p q s t**. a–e are the base app. The rest are add-ons that run only on this site (`STANDALONE`) and wrap or add to what the base defines (`ACT` handlers, `viewChooser`, `scanSheet`, `aim`, and so on). New features go in a new add-on file, not in edits to existing files.
+- **`n.js` and `r.js` must load before `e.js`**, because `e.js` loads the log at its end and drops a program key it does not know (`r.js` registers the ready-made plans written in the coach's format). Every other add-on loads after `e.js`, so the first screen has already been drawn once when they arrive.
 - Each person's log lives on their own phone (localStorage key `traininglog.v1`); a signed-in phone also syncs it to the person's account (p.js, server/).
-- `sw.js` gives offline use. Bump `CACHE` on every release (`fitpitt-v28` now) **and the version in the `#brand` bar in index.html** (a check in tools/test_personal_plans.py keeps them equal); keep `SHELL` listing every app file. `tools/` is not part of the app and is not cached.
+- `sw.js` gives offline use. Bump `CACHE` on every release (`fitpitt-v29` now) **and the version in the `#brand` bar in index.html** (a check in tools/test_personal_plans.py keeps them equal); keep `SHELL` listing every app file. `tools/` is not part of the app and is not cached.
 - Photo reader for InBody sheets: `m.js` plus the `ocr7/` folder (Tesseract.js 7.0.0, unmodified). Never change `ocr7/` in place; a newer reader goes in a new folder.
 - Personal plans: `n.js` is the model (checking, codes, turning a plan into the program key `"mine"`); `o.js` has the screens (intake, paste a code, preview, Settings card, backups that carry the plan). The intake is five blocks for adults and five sport-focused blocks for kids (`ADULT` and `KID` in o.js); p.js picks the set by the account's role and supplies the name. The plan format is checked the same way by `tools/plancode.py`; if the format changes, change both.
 
 ## Testing and releasing
-- `python3 tools/test_personal_plans.py [screenshot folder]` runs 147 end-to-end checks in simulated phones (Playwright, headless Chromium). It runs with the API address index.html ships, so a signed-out phone saves intake answers instead of texting them; `tools/test_accounts.py` covers the signed-in paths against a local Worker and a stand-in Claude.
+- `python3 tools/test_personal_plans.py [screenshot folder]` runs 157 end-to-end checks in simulated phones (Playwright, headless Chromium). It runs with the API address index.html ships, so a signed-out phone saves intake answers instead of texting them; `tools/test_accounts.py` covers the signed-in paths against a local Worker and a stand-in Claude.
 - `python3 tools/test_update.py <previous release ref>` installs that release in a simulated phone, switches to this tree, and checks one reload brings the update, keeps the log, and works offline.
 - A push to `gh-pages` is a release; Pages rebuilds in about 30 seconds. After pushing, compare the pushed files with the tested ones and check the Pages run finished.
 - Push work in progress to a branch early. A whole build of personal plans was once lost because it lived only in a session that ended.
 
 ## Where things stand (Oct 18 2026)
-- Personal plans, accounts, sync, the coach and the week outside the gym are built and tested (tools/test_personal_plans.py
-  147 checks, tools/test_accounts.py 57, server/test/run.mjs 70, tools/test_update.py 9 or 10). On Windows the Python is
+- Personal plans, accounts, sync, the coach, the week outside the gym and the ready-made plans are built and tested
+  (tools/test_personal_plans.py 157 checks, tools/test_accounts.py 63, server/test/run.mjs 70, tools/test_update.py 9 or 10). On Windows the Python is
   `python` (`python3` is the Store stub); the server suite needs `npm install` in server/ first.
 - The Worker is deployed at https://fitpitt-api.fitpitt-api.workers.dev (Gabe's personal Cloudflare account, free plan,
   D1 database `fitpitt`), and index.html's `fitpitt-api` meta tag points at it. The release to `gh-pages` is the merge
@@ -95,5 +95,18 @@ FitPitt is a phone workout log (a home-screen web app) at https://gpitt-del.gith
   (±150 at most) and the person taps to accept it; the app never changes the number itself. Kids (youth plan or kid
   role): protein 0.7 g/lb, water, sleep (9 h) and steps only; no calories, no cutting, no zone 2 or 4×4. The card's own
   class is `wko`: `.wk` is the week-dot class in app.css.
+- **One Plan card, two ways to a plan (v29, Gabe, Oct 18: "want the app to be consistent"):** Settings opens with one
+  card, "Plan" (o.js `settingsCard`, in the place of the base app's plan dropdown, which the site no longer shows): the
+  plan the phone is on and where it came from, the coach actions (p.js adds Change my plan), the code actions, and the
+  ready-made plans behind one link that opens a sheet (`fpReady`). The first screen and that sheet list the ready-made
+  plans in r.js order, adults then "For volleyball". The three new ready-made plans (Upper / lower, Two-day full body,
+  Home dumbbells) are written in the coach's plan format in `r.js`, checked by n.js and turned into programs by
+  `toProgram`, so warm-ups, cues, pictures and the weekly-step rules behave the same as on a coach plan; they carry no
+  `rp`, so the Settings session style decides. `prog.ready` marks them. The older a.js programs stay as they are.
+- **Waiting for the coach (v29):** the build sheet says 3 to 8 minutes and why. A build still running after its sheet
+  was closed shows as a line on Today (p.js `jobBanner`, from the pending job in localStorage `fitpitt.job`) that
+  reopens the sheet with the clock carried over; Open the last plan does the same while a build runs. Settings → Your
+  account has **Getting started** (eight steps for a friend, `fpStart`) and the Spotify card has **How to set this up**
+  (f.js `spHow`, with a copy button for the redirect URI); the invite text points at Getting started.
 - **Kids:** a `kid` role with `parent_id`. Kids get the sport intake and the youth rules; their competitions (jump and
   throw tests, consistency) are not built yet.

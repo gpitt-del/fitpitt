@@ -118,6 +118,13 @@
   /* ---------- small helpers ---------- */
   const inIosBrowser = () => navigator.standalone === false; // iPhone Safari, not the copy on the Home Screen
   const madeLine = pl => (pl.for ? 'Made for ' + pl.for : 'Made for you') + (pl.made ? ' on ' + fmtDate(parseYmd(pl.made), true) : '') + '.';
+  // The ready-made plans, adults then volleyball, in the order r.js gives (older a.js programs after the new ones).
+  const readyKeys = () => (window.FP_READY ? window.FP_READY.order() : Object.keys(PROGRAMS).filter(k => k !== 'mine'));
+  function readyList(act) {
+    const cur = S.meta.program, item = k => '<button data-act="' + act + '" data-p="' + k + '"' + (k === cur ? ' aria-current="true"' : '') + '><strong>' + esc(PROGRAMS[k].name) + '</strong><span>' + esc(PROGRAMS[k].line) + (k === cur ? ' <b>On this plan now.</b>' : '') + '</span></button>';
+    const keys = readyKeys(), adults = keys.filter(k => !PROGRAMS[k].youth), kids = keys.filter(k => PROGRAMS[k].youth);
+    return '<p class="fp-sub">Ready-made plans</p><div class="pick">' + adults.map(item).join('') + '</div>' + (kids.length ? '<p class="fp-sub">For volleyball</p><div class="pick">' + kids.map(item).join('') + '</div>' : '');
+  }
   const boldEsc = s => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*/g, '');
   const target = s => (s.rp ? '1 × ' : s.sets + ' × ') + (s.lo === s.hi ? s.lo : s.lo + '–' + s.hi) + (s.unit === 'sec' ? ' sec' : '') + (s.per ? ' per ' + s.per : '') + (s.rp ? ' + ' + s.sets + ' mini' : '');
   const flash = msg => { try { sessionStorage.setItem(FLASH, msg); } catch (e) { /* the toast is only a nicety */ } };
@@ -144,7 +151,7 @@
       (st ? '<button data-act="pickProgram" data-p="mine"><strong>' + esc(st.plan.name) + '</strong><span>' + esc(madeLine(st.plan) + ' ' + st.plan.line) + '</span></button>' : '') +
       '<button data-act="fpIntake"><strong>Get a plan built for you</strong><span>Two minutes of questions, then a plan built around the exercises you already do.</span></button>' +
       '<button data-act="fpPaste"><strong>I have a plan code</strong><span>Paste a plan code, or open a plan link.</span></button></div>';
-    h += '<p class="fp-sub">Ready-made plans</p><div class="pick">' + Object.keys(PROGRAMS).filter(k => k !== 'mine').map(k => '<button data-act="pickProgram" data-p="' + k + '"><strong>' + PROGRAMS[k].name + '</strong><span>' + PROGRAMS[k].line + '</span></button>').join('') + '</div>';
+    h += readyList('pickProgram');
     return h;
   };
 
@@ -361,16 +368,27 @@
   };
 
   /* ---------- Settings ---------- */
+  // One "Plan" card (Gabe, Oct 18: one app, two ways to a plan). It takes the place of the base app's plan dropdown:
+  // the plan this phone is on and where it came from, the coach actions, the code actions, and the ready-made plans
+  // behind one line at the bottom. p.js puts "Change my plan" before "Get a new plan built" when signed in.
   function settingsCard() {
     if (tab !== 'settings' || !S.meta.program || $('#fp-set')) return;
-    const first = app.querySelector('.setting'); if (!first) return;
-    const st = F.read(), on = st && S.meta.program === 'mine', el = document.createElement('div');
+    const sel = $('#program'), base = sel ? sel.closest('.setting') : null, first = base || app.querySelector('.setting'); if (!first) return;
+    const st = F.read(), on = st && S.meta.program === 'mine', prog = P(), el = document.createElement('div');
     el.className = 'setting'; el.id = 'fp-set';
-    el.innerHTML = on
-      ? '<span class="s-l">Your plan</span><p>' + esc(st.plan.name) + '. ' + esc(madeLine(st.plan)) + '</p><div class="stack" style="margin-top:10px"><button class="btn quiet wide" data-act="fpPaste">Load a new plan code</button>' + (st.code ? '<button class="btn quiet wide" data-act="fpMyCode">Copy this plan\'s code</button>' : '') + '<button class="btn quiet wide" data-act="fpIntake">Get a new plan built</button></div>'
-      : '<span class="s-l">Your own plan</span><p>A plan built around the exercises you already do. Answer a few questions to get one built.</p><div class="stack" style="margin-top:10px"><button class="btn quiet wide" data-act="fpIntake">Get a plan built for you</button><button class="btn quiet wide" data-act="fpPaste">I have a plan code</button></div>';
-    first.after(el);
+    el.innerHTML = '<span class="s-l">Plan</span>' + (on
+      ? '<p><b>' + esc(st.plan.name) + '.</b> ' + esc(madeLine(st.plan)) + ' ' + esc(st.plan.line) + '</p><div class="stack" style="margin-top:10px"><button class="btn quiet wide" data-act="fpIntake">Get a new plan built</button>' + (st.code ? '<button class="btn quiet wide" data-act="fpMyCode">Copy this plan\'s code</button>' : '') + '<button class="btn quiet wide" data-act="fpPaste">Load a plan code</button></div>' +
+        '<p style="margin:14px 0 0"><button class="btn link" data-act="fpReady" style="padding:0">Or start from a ready-made plan</button></p>'
+      : '<p><b>' + esc(prog.name) + '.</b> Ready-made. ' + esc(prog.line) + '</p><div class="stack" style="margin-top:10px">' + (st ? '<button class="btn quiet wide" data-act="pickProgram" data-p="mine">Back to ' + esc(st.plan.name) + '</button>' : '') + '<button class="btn quiet wide" data-act="fpIntake">Get a plan built for you</button><button class="btn quiet wide" data-act="fpPaste">I have a plan code</button></div>' +
+        '<p style="margin:14px 0 0"><button class="btn link" data-act="fpReady" style="padding:0">Switch to another ready-made plan</button></p>');
+    if (base) base.replaceWith(el); else first.after(el);
   }
+  // The ready-made plans, as a sheet: start one today; the coach can take over any time.
+  ACT.fpReady = () => {
+    openSheet('<h2>Ready-made plans</h2><p class="fp-lede">Written by the builder in the same format the coach writes. Start one today; the coach can take over any time.</p>' + readyList('fpPickReady') +
+      '<div class="frm" style="margin-top:16px"><button class="btn link" data-act="closeSheet">Close</button></div>');
+  };
+  ACT.fpPickReady = t => { if (!PROGRAMS[t.dataset.p]) return; closeSheet(); ACT.pickProgram(t); toast('Plan changed to ' + PROGRAMS[t.dataset.p].name + '.'); };
   ACT.fpMyCode = () => { const st = F.read(); if (!st || !st.code) return; copyText('Plan code', st.code, 'Copy this code to load the plan on another phone.').then(how => { if (how === 'copied') toast('Code copied. Paste it into FitPitt on the other phone.'); }); };
   // A friend sends the log summary to Gabe, who pastes it into Claude.
   function relabel() { if (S.meta.program !== 'mine') return; const b = app.querySelector('[data-act="coachShare"]'); if (b && !b.dataset.fp) { b.dataset.fp = '1'; b.textContent = 'Send my log to ' + ADMIN + ' for a review'; } }

@@ -91,7 +91,8 @@
   /* ---------- the bar and the Settings section ---------- */
   const I = d => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + d + '</svg>';
   const css = document.createElement('style');
-  css.textContent = '#music{position:fixed;left:0;right:0;z-index:19;bottom:calc(var(--tabs-h) + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line)}#music[hidden]{display:none}' +
+  css.textContent = '.sp-steps{padding-left:22px;margin:14px 0 0}.sp-steps li{margin-bottom:12px;font-size:15px;line-height:1.45}.sp-steps li b{font:700 18px/1.2 var(--fc)}.sp-steps li b+*{word-break:break-all}' +
+    '#music{position:fixed;left:0;right:0;z-index:19;bottom:calc(var(--tabs-h) + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line)}#music[hidden]{display:none}' +
     'body.resting #music{bottom:calc(var(--tabs-h) + env(safe-area-inset-bottom,0px) + var(--rest-h,67px))}' +
     '.mu-row{max-width:560px;margin:0 auto;display:flex;align-items:center;gap:4px;padding:5px 10px 5px 16px}.mu-title{flex:1;min-width:0;font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '#music button{flex:none;width:52px;height:44px;border:0;background:none;display:grid;place-items:center;padding:0;color:var(--ink)}#music button svg{width:26px;height:26px}' +
@@ -117,11 +118,25 @@
     if (tab !== 'settings' || !S.meta.program || $('#sp-set')) return;
     const all = app.querySelectorAll('.setting'); if (!all.length) return;
     const el = document.createElement('div'); el.className = 'setting'; el.id = 'sp-set';
-    el.innerHTML = '<span class="s-l">Spotify buttons</span><p>Puts previous, play/pause and next on the workout screen. It needs Spotify Premium and your own free Spotify developer app, with this exact redirect URI: <b>' + esc(redirectUri) + '</b></p>' +
+    el.innerHTML = '<span class="s-l">Spotify buttons</span><p>Puts previous, play/pause and next on the workout screen. It needs Spotify Premium and your own free Spotify developer app, with this exact redirect URI: <b>' + esc(redirectUri) + '</b> <button class="btn link" data-act="spHow" style="padding:0;min-height:0">How to set this up</button></p>' +
       (connected() ? '<p>Connected. The buttons show during a workout.</p><button class="btn small quiet" data-act="spOff">Disconnect</button>'
         : '<input class="input" id="sp-id" type="text" aria-label="Spotify Client ID" placeholder="Client ID" value="' + esc(sp.clientId || '') + '" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn small" data-act="spOn" style="margin-top:10px">Connect Spotify</button>');
     all[all.length - 1].before(el);
   }
+  // The set-up, step by step (Gabe, Oct 18: a friend with the link had no way to know how). Spotify's dashboard changes
+  // its wording now and then; the steps name what to look for rather than exact buttons.
+  ACT.spHow = () => {
+    const steps = [
+      ['You need Spotify Premium.', 'Spotify only lets outside apps control playback on a Premium account. Free accounts cannot be driven from here.'],
+      ['Make a free developer app, on a computer.', 'Go to developer.spotify.com/dashboard, log in with your Spotify account and accept the developer terms. Choose Create app.'],
+      ['Fill in the form.', 'Name: FitPitt. Description: anything. Redirect URI: exactly this, then Add: <b>' + esc(redirectUri) + '</b>. Tick Web API where it asks which APIs you will use. Save.'],
+      ['Copy the Client ID.', 'Open the app you just made, then Settings. The Client ID is a 32-character string. Copy it.'],
+      ['Connect.', 'Back in FitPitt, paste the Client ID in the box on this card and tap Connect Spotify. Spotify asks you to approve; say yes and you are back here, connected. The buttons appear on the workout screen.'],
+    ];
+    openSheet('<h2>Spotify, step by step</h2><ol class="sp-steps">' + steps.map(x => '<li><b>' + x[0] + '</b> ' + x[1] + '</li>').join('') + '</ol>' +
+      '<div class="frm" style="margin-top:16px"><button class="btn quiet wide" data-act="spCopyUri">Copy the redirect URI</button><button class="btn link" data-act="closeSheet">Close</button></div>');
+  };
+  ACT.spCopyUri = () => { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(redirectUri).then(() => toast('Copied. Paste it as the redirect URI.')).catch(() => toast(redirectUri)); else toast(redirectUri); };
   ACT.spOn = connect;
   ACT.spOff = () => { sp = { clientId: sp.clientId }; save(); const el = $('#sp-set'); if (el) el.remove(); settingsCard(); paint(); toast('Spotify disconnected.'); };
   ACT.spNext = () => cmd('next'); ACT.spPrev = () => cmd('prev'); ACT.spToggle = () => cmd(playing.on ? 'pause' : 'play');
