@@ -434,6 +434,15 @@ async def main():
         files = set(p.stem for p in (ROOT / 'img').glob('*.webp'))
         ok('q.js, sw.js and the img folder list the same pictures', q_pics == sw_pics == files and len(files) >= 60, (len(q_pics), len(sw_pics), len(files), q_pics ^ files, sw_pics ^ files))
         ok('every picture is small enough for the offline cache', all(p.stat().st_size < 60000 for p in (ROOT / 'img').glob('*.webp')), max(p.stat().st_size for p in (ROOT / 'img').glob('*.webp')))
+        # v31: a picture drawn for one name in a family says what is shown when another name uses other equipment
+        await page.click('.how[data-name="Cable lateral raise"]')
+        await page.wait_for_selector('.sheet-body .sk-img')
+        cap = await page.evaluate("""() => { const b = document.querySelector('.sheet-body'), c = b.querySelector('.sk-cap'); return { img: b.querySelector('.sk-img').dataset.key, cap: c ? c.textContent : '' }; }""")
+        ok('Cable lateral raise shows the family picture with a caption saying it was drawn with dumbbells and what changes', cap['img'] == 'lateral' and cap['cap'].startswith('Shown with dumbbells.') and 'low pulley' in cap['cap'], cap)
+        await page.click('.sheet-body [data-act="closeSheet"]')
+        names = await page.evaluate("Object.keys(window.FP_SHOWN.SHOWN_FOR)")
+        ok('every captioned name is a real exercise name with a picture', all(await page.evaluate("ns => ns.map(n => !!window.FP_PICS.includes((window.FP_SKOF || {})[n]))", names)) and len(names) >= 24, names)
+        ok('the name the picture was drawn for gets no caption', await page.evaluate("!window.FP_SHOWN.SHOWN_FOR['Pec deck'] && !window.FP_SHOWN.SHOWN_FOR['DB lateral raise'] && !window.FP_SHOWN.SHOWN_FOR['Flat DB press']"))
         await ctx.close()
 
         # ---------- 7. Bad codes get plain reasons ----------
