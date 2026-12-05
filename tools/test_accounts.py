@@ -27,7 +27,7 @@ SITE_PORT, MOCK_PORT, API_PORT = free_port(), free_port(), free_port()
 SITE = 'http://localhost:%d/' % SITE_PORT
 API = 'http://127.0.0.1:%d' % API_PORT
 SETUP = 'setup-secret-for-tests'
-(SERVER / '.dev.vars').write_text('ANTHROPIC_API_KEY=test-key\nANTHROPIC_BASE_URL=http://127.0.0.1:%d\nADMIN_SETUP_KEY=%s\n' % (MOCK_PORT, SETUP))
+(SERVER / '.dev.vars').write_text('ANTHROPIC_API_KEY=test-key\nANTHROPIC_BASE_URL=http://127.0.0.1:%d\nADMIN_SETUP_KEY=%s\n' % (MOCK_PORT, SETUP), encoding='utf-8')
 persist = tempfile.mkdtemp(prefix='fitpitt-d1-')
 procs = [
     subprocess.Popen([sys.executable, '-m', 'http.server', str(SITE_PORT), '--bind', '127.0.0.1', '--directory', str(ROOT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),

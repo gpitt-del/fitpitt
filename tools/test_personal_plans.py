@@ -20,7 +20,7 @@ SITE = 'http://localhost:%d/' % PORT
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix='fitpitt-shots-')
 os.makedirs(SHOTS, exist_ok=True)
 DL = tempfile.mkdtemp(prefix='fitpitt-dl-')
-PLAN = json.load(open(HERE / 'sample-plan.json'))
+PLAN = json.load(open(HERE / 'sample-plan.json', encoding='utf-8'))  # utf-8 by name: Windows would read it as cp1252 and garble the times signs
 PLAN_TEXT = json.dumps(PLAN, ensure_ascii=False, indent=1)
 CODE = plancode.encode(PLAN)
 results = []
@@ -104,7 +104,7 @@ async def main():
         h = await page.inner_text('#app')
         ok('first screen offers both personal-plan routes', 'Get a plan built for you' in h and 'I have a plan code' in h)
         brand = await page.inner_text('#brand')
-        sw_v = re.search(r"const CACHE = 'fitpitt-v(\d+)'", (ROOT / 'sw.js').read_text()).group(1)
+        sw_v = re.search(r"const CACHE = 'fitpitt-v(\d+)'", (ROOT / 'sw.js').read_text(encoding='utf-8')).group(1)
         ok('the brand bar shows FitPitt, a quote with its author, and the release version, which matches sw.js', brand.startswith('FitPitt') and '“' in brand and '—' in brand and ('v' + sw_v) in brand and await page.locator('#brand').is_visible(), (brand, sw_v))
         q1 = await page.inner_text('#brand-q'); await page.click('[data-act="fpQuote"]'); q2 = await page.inner_text('#brand-q')
         ok('tapping the quote shows the next one', q1 != q2 and '“' in q2, (q1, q2))
@@ -297,7 +297,7 @@ async def main():
         dl = await dl_info.value
         path = os.path.join(DL, 'backup.json')
         await dl.save_as(path)
-        bk = json.load(open(path))
+        bk = json.load(open(path, encoding='utf-8'))
         ok('backup file holds the plan', bk.get('plan', {}).get('plan', {}).get('name') == "Mike's upper/lower" and bk['plan']['code'] == app_code)
         # Erase everything removes the plan
         await page.click('[data-act="askErase"]')
@@ -429,8 +429,8 @@ async def main():
         await page.wait_for_selector('.sheet-body .sk')
         ok('an exercise with no picture yet keeps its sketch', await page.evaluate("!document.querySelector('.sheet-body .sk-img') && !!document.querySelector('.sheet-body .sk')"))
         await page.click('.sheet-body [data-act="closeSheet"]')
-        q_pics = set(re.findall(r"'([a-z0-9_]+)'", re.search(r'const PICS = \[(.*?)\];', (ROOT / 'q.js').read_text(), re.S).group(1)))
-        sw_pics = set(re.findall(r"'([a-z0-9_]+)'", re.search(r'const PICS = \[(.*?)\];', (ROOT / 'sw.js').read_text(), re.S).group(1)))
+        q_pics = set(re.findall(r"'([a-z0-9_]+)'", re.search(r'const PICS = \[(.*?)\];', (ROOT / 'q.js').read_text(encoding='utf-8'), re.S).group(1)))
+        sw_pics = set(re.findall(r"'([a-z0-9_]+)'", re.search(r'const PICS = \[(.*?)\];', (ROOT / 'sw.js').read_text(encoding='utf-8'), re.S).group(1)))
         files = set(p.stem for p in (ROOT / 'img').glob('*.webp'))
         ok('q.js, sw.js and the img folder list the same pictures', q_pics == sw_pics == files and len(files) >= 60, (len(q_pics), len(sw_pics), len(files), q_pics ^ files, sw_pics ^ files))
         ok('every picture is small enough for the offline cache', all(p.stat().st_size < 60000 for p in (ROOT / 'img').glob('*.webp')), max(p.stat().st_size for p in (ROOT / 'img').glob('*.webp')))
@@ -681,7 +681,7 @@ async def main():
         # a backup carries the days
         async with page.expect_download() as dl:
             await page.click('[data-act="exportJson"]')
-        bk = json.load(open(await (await dl.value).path()))
+        bk = json.load(open(await (await dl.value).path(), encoding='utf-8'))
         ok('a backup carries the days', len(bk['days']) == 14 and bk['days'][0]['kcal'] == 3000, len(bk.get('days', [])))
         # a kid: protein, water, sleep and steps only
         await page.evaluate("window.FP_KID = () => true")
@@ -744,7 +744,7 @@ async def main():
         # a broken backup that carries a plan does not replace the plan in use
         before = await page.evaluate("localStorage.getItem('fitpitt.plan')")
         bad_backup = os.path.join(DL, 'bad-backup.json')
-        json.dump({'app': 'fitpitt', 'meta': {}, 'sessions': 'oops', 'scans': [], 'plan': {'plan': PLAN, 'code': CODE}}, open(bad_backup, 'w'))
+        json.dump({'app': 'fitpitt', 'meta': {}, 'sessions': 'oops', 'scans': [], 'plan': {'plan': PLAN, 'code': CODE}}, open(bad_backup, 'w', encoding='utf-8'))
         await page.click('#tabs [data-tab="settings"]')
         await page.set_input_files('#importFile', bad_backup)
         await page.wait_for_timeout(500)

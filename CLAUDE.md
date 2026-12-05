@@ -15,6 +15,7 @@ FitPitt is a phone workout log (a home-screen web app) at https://gpitt-del.gith
 - `python3 tools/test_update.py <previous release ref>` installs that release in a simulated phone, switches to this tree, and checks one reload brings the update, keeps the log, and works offline.
 - A push to `gh-pages` is a release; Pages rebuilds in about 30 seconds. After pushing, compare the pushed files with the tested ones and check the Pages run finished.
 - Push work in progress to a branch early. A whole build of personal plans was once lost because it lived only in a session that ended.
+- The test tools name `encoding='utf-8'` on every file they read or write (Dec 5 2026). Windows Python reads text as cp1252 otherwise, which garbled the sample plan's symbols in the suites' screenshots; keep the encoding on any new `open()`, `read_text()` or `write_text()`.
 
 ## Where things stand (Oct 18 2026)
 - Personal plans, accounts, sync, the coach, the week outside the gym and the ready-made plans are built and tested

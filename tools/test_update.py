@@ -23,9 +23,9 @@ except TypeError: _tar.extractall(OLD)   # older Pythons without the filter argu
 SERVE = {'dir': str(OLD)}  # which tree the local server hands out; point() switches it, like a release
 s = socket.socket(); s.bind(('127.0.0.1', 0)); PORT = s.getsockname()[1]; s.close()
 SITE = 'http://localhost:%d/' % PORT
-PLAN = json.load(open(HERE / 'sample-plan.json'))
+PLAN = json.load(open(HERE / 'sample-plan.json', encoding='utf-8'))
 import re
-cache_of = lambda d: re.search(r"const CACHE = '([^']+)'", open(os.path.join(d, 'sw.js')).read()).group(1)
+cache_of = lambda d: re.search(r"const CACHE = '([^']+)'", open(os.path.join(d, 'sw.js'), encoding='utf-8').read()).group(1)
 OLD_CACHE, NEW_CACHE = cache_of(OLD), cache_of(ROOT)
 CODE = plancode.encode(PLAN)
 results = []
