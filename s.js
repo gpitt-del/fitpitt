@@ -124,4 +124,18 @@
     const n = m.filter(x => x.a).length;
     return { text: 'Stay at ' + fmtLoad(w, p.bw) + ' and beat ' + m.map(x => x.r).join(', ') + '. Last time the reps on ' + (n === 1 ? 'one set were' : n + ' sets were') + ' assumed, not typed, so no weight goes on until a full set of real numbers.', ws: m.map(() => w), reps: m.map(x => x.r) };
   };
+
+  // Deload week: say what last time was and where to stop (Gabe, Dec 5 2026, v32). The base app shows only "stop 3 or 4
+  // reps short" and blanks the grey numbers in the reps boxes, which read as "the app has stopped updating": he added
+  // reps instead of backing off. Now the target does the arithmetic and the boxes carry the lower numbers.
+  const eased = aim;
+  aim = function (p, deload) {
+    const out = eased(p, deload);
+    if (!deload || (p.t && p.t !== 'str') || P().youth) return out;
+    const last = lastFor(p.name, false); if (!last) return out; // only a real (non-deload) session counts as last time
+    const m = last.e.sets.filter(x => !x.drop && x.r > 0); if (!m.length) return out;
+    const w = m[0].w || 0, was = m.map(x => x.r), n = Math.max(1, p.sets || 1);
+    const stop = Array.from({ length: n }, (_, i) => Math.max(1, (was[i] != null ? was[i] : was[was.length - 1]) - 3));
+    return { text: 'Deload. Keep ' + fmtLoad(w, p.bw) + '. Last time ' + was.join(', ') + ', so stop around ' + stop.join(', ') + '.', ws: out.ws, reps: stop };
+  };
 })();

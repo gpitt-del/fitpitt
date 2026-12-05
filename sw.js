@@ -1,5 +1,5 @@
 // FitPitt offline support. Own files load from the network first so updates arrive, and from the cache when offline.
-const CACHE = 'fitpitt-v31';
+const CACHE = 'fitpitt-v32';
 // The photo reader's files (the ocr7 folder) are large and never change. They are fetched the first time a photo is read, then kept through app updates.
 const READER = 'fitpitt-ocr7';
 // The exercise pictures (img/, about 0.7 MB in all) are part of the shell so the how-to sheet works offline. Keep this list equal to the files in img/ and to q.js PICS.

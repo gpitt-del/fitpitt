@@ -601,6 +601,25 @@ async def main():
         ok('Settings says the coach chose the structure and points to Change my plan', 'Your coach chose straight sets or rest-pause' in await page.inner_text('#app'))
         await ctx.close()
 
+        # ---------- 8d2. v32: a deload week says what last time was and where to stop ----------
+        ctx, page = await newpage(browser, tag='deload')
+        mon = monday(datetime.date.today())
+        dl_start = (mon - datetime.timedelta(days=42)).isoformat()  # week 7 of block 1 is this week: the deload
+        lastwk = {'id': 'w6', 'prog': 'mine', 'day': 'A', 'date': (mon - datetime.timedelta(days=5)).isoformat(), 'startedAt': 10, 'endedAt': 11, 'dur': 3000, 'block': 1, 'week': 6, 'wib': 6, 'deload': False, 'rot': 1, 'note': '', 'u': 1,
+                  'ex': [{'slot': 'A1', 'name': 'Barbell bench press', 'g': 'chest', 'lo': 6, 'hi': 10, 'bw': False, 'sets': [{'w': 135, 'r': 9, 't': 1}, {'w': 135, 'r': 8, 't': 2}, {'w': 135, 'r': 8, 't': 3}]}]}
+        await seed(page, meta={'v': 1, 'program': 'mine', 'startDate': dl_start, 'paused': [], 'priority': [], 'restC': 150, 'restI': 75, 'restRp': 20, 'style': 'std', 'sound': True, 'effort': 'last', 'names': {}, 'lastBackup': 0, 'resetAt': 0, 'u': 1},
+                   sessions=[lastwk], extra={'fitpitt.plan': json.dumps({'plan': PLAN, 'code': CODE, 'at': 1})})
+        ok('the seventh week of the block is the deload', await page.evaluate("posFor(new Date()).deload === true"))
+        await page.click('[data-act="pickDay"][data-d="A"]')
+        await page.click('[data-act="start"]'); await page.wait_for_selector('#app .ex')
+        dl = await page.evaluate("""() => { const x = document.querySelector('#app .ex[data-ei="0"]'); return { aim: x.querySelector('.ex-aim').innerText, rows: x.querySelectorAll('.set').length, ph: [...x.querySelectorAll('.set input[data-f="r"]')].map(i => i.placeholder), w: [...x.querySelectorAll('.set input[data-f="w"]')].map(i => i.value) }; }""")
+        ok('the deload target keeps the weight, names last time and says where to stop', 'Deload. Keep 135 lb. Last time 9, 8, 8, so stop around 6, 5.' in dl['aim'], dl)
+        ok('half the sets, last time\'s weight filled in, and the lower numbers in grey in the reps boxes', dl['rows'] == 2 and dl['w'] == ['135', '135'] and dl['ph'] == ['6', '5'], dl)
+        nolast = await page.evaluate("""() => { const x = document.querySelector('#app .ex[data-ei="1"]'); return x.querySelector('.ex-aim').innerText; }""")
+        ok('an exercise with no earlier session keeps its first-time line', 'First time' in nolast, nolast)
+        await shot(page, '12b-v32-deload')
+        await ctx.close()
+
         # ---------- 8e. v28: the week outside the gym (targets, Today card, Settings, Progress, the coach's summary, kids) ----------
         base_meta = {'v': 1, 'program': 'mine', 'startDate': monday(datetime.date.today()).isoformat(), 'paused': [], 'priority': [], 'restC': 150, 'restI': 75, 'restRp': 20, 'style': 'rp', 'sound': True, 'effort': 'last', 'names': {}, 'lastBackup': 0, 'resetAt': 0, 'u': 1}
         ctx, page = await newpage(browser, tag='week')
